@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Link Watch</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: one screen. Left = two friends + controls. Right = four live graphs. */
+:root{
+  --bg:#070a10; --panel:#0d1320; --panel2:#111a2b; --line:#1d2940;
+  --text:#e6edf7; --mute:#8b9ab3;
+  --cyan:#22d3ee; --good:#3dff8f; --warn:#ffb020; --bad:#ff4d5e;
+  --display:"Space Grotesk",system-ui,sans-serif;
+  --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#0f1c33 0,transparent 60%),var(--bg);color:var(--text);font:14px/1.5 var(--body);
+  padding-block:20px 28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:700 22px/1.1 var(--display);margin:0;letter-spacing:.2px}
+h1 small{display:block;font:500 12px var(--body);color:var(--mute);margin-top:4px;letter-spacing:0}
+.tag{font:500 11px var(--mono);color:var(--cyan);border:1px solid #164e63;background:#08202b;padding:5px 10px;border-radius:999px;letter-spacing:.5px}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+
+/* status */
+.status{display:flex;align-items:center;gap:16px;flex-wrap:wrap;transition:box-shadow .3s,border-color .3s}
+.status[data-s="1"]{border-color:#14532d;box-shadow:0 0 28px -12px var(--good)}
+.status[data-s="2"]{border-color:#6b4a0b;box-shadow:0 0 28px -12px var(--warn)}
+.status[data-s="3"]{border-color:#7f1d2a;box-shadow:0 0 34px -8px var(--bad)}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--good);box-shadow:0 0 12px var(--good);flex:none}
+[data-s="2"] .dot{background:var(--warn);box-shadow:0 0 12px var(--warn)}
+[data-s="3"] .dot{background:var(--bad);box-shadow:0 0 14px var(--bad);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.state{font:700 26px/1 var(--display);letter-spacing:1px;color:var(--good)}
+[data-s="2"] .state{color:var(--warn)} [data-s="3"] .state{color:var(--bad)}
+.why{color:var(--mute);margin-top:6px;min-height:21px}
+.stats{margin-left:auto;display:flex;gap:20px}
+.stat span{display:block;font:500 11px var(--body);color:var(--mute);text-transform:uppercase;letter-spacing:.8px}
+.stat b{font:500 18px var(--mono)}
+@media(max-width:560px){.stats{margin-left:0;width:100%;justify-content:space-between}}
+
+/* scene */
+#scene{display:block;width:100%;height:290px;border-radius:10px;background:#060a12;border:1px solid var(--line);cursor:ew-resize;touch-action:none}
+.hint{color:var(--mute);font-size:12px;margin:8px 0 0}
+.slider-row{display:flex;align-items:center;gap:12px;margin-top:12px}
+.slider-row label{font:500 13px var(--body);white-space:nowrap}
+.slider-row b{font-family:var(--mono);color:var(--cyan)}
+input[type=range]{flex:1;min-width:0;accent-color:var(--cyan);height:28px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{font:500 13px var(--body);color:var(--text);background:#121c2f;border:1px solid var(--line);border-radius:9px;padding:9px 14px;cursor:pointer;transition:background .15s,border-color .15s}
+button:hover{background:#18243b;border-color:#2b3d5c}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button[aria-pressed="true"]{background:#08303c;border-color:var(--cyan);color:#b9f4ff}
+button.noise[aria-pressed="true"]{background:#3a1218;border-color:var(--bad);color:#ffc2c9}
+button.wall[aria-pressed="true"]{background:#3a2a0a;border-color:var(--warn);color:#ffe2a8}
+
+/* compare */
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.compare{grid-template-columns:1fr}}
+.cmp{border:1px solid var(--line);border-radius:10px;padding:12px;background:#0a101c}
+.cmp span{display:block;font:500 11px var(--body);color:var(--mute);text-transform:uppercase;letter-spacing:.8px}
+.cmp b{font:700 18px var(--display)}
+.ok{color:var(--good)} .alarm{color:var(--bad)} .warn{color:var(--warn)}
+
+/* graphs */
+.g{padding:12px 14px 6px}
+.gh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px}
+.gh span{font:500 12px var(--body);color:var(--mute);text-transform:uppercase;letter-spacing:.8px}
+.gh b{font:500 15px var(--mono)}
+canvas.gr{display:block;width:100%;height:92px}
+
+/* log */
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px;min-height:60px}
+.log li{display:flex;gap:10px;align-items:baseline}
+.log time{font:500 12px var(--mono);color:var(--mute);flex:none}
+.log .e1{color:var(--good)} .log .e2{color:var(--warn)} .log .e3{color:var(--bad)}
+h2{font:600 12px var(--body);text-transform:uppercase;letter-spacing:1px;color:var(--mute);margin:0 0 10px}
+footer{color:var(--mute);font-size:12px}
+@media(prefers-reduced-motion:reduce){.dot{animation:none!important}}
+
+.log .e0{color:var(--cyan)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.row h2{margin:0}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font:500 11px var(--body);color:var(--mute);text-transform:uppercase;letter-spacing:.8px}
+td.n{font-family:var(--mono)}
+.tw{overflow-x:auto}
+button.primary{background:#0b3a47;border-color:var(--cyan);color:#d3f8ff}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Link Watch<small>Portable Communication Link Failure Detection and Alert System</small></h1>
+    <span class="tag">SIMULATION · LoRa 866 MHz model</span>
+  </header>
+
+  <section class="card status" id="status" data-s="1" aria-live="polite">
+    <i class="dot"></i>
+    <div>
+      <div class="state" id="stateTxt">HEALTHY</div>
+      <div class="why" id="why">All heartbeats are arriving.</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>Distance</span><b id="sDist">500 m</b></div>
+      <div class="stat"><span>Signal</span><b id="sRssi">-</b></div>
+      <div class="stat"><span>Outage</span><b id="sOut">0 s</b></div>
+      <div class="stat"><span>Traffic on</span><b id="sTraffic">PRIMARY</b></div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <div class="col">
+      <section class="card">
+        <canvas id="scene" aria-label="Friend A and Friend B. Drag Friend B to change the distance."></canvas>
+        <p class="hint">Drag Friend B left or right. Add a wall or noise and watch the link react.</p>
+        <div class="slider-row">
+          <label for="dist">Distance <b id="distOut">500 m</b></label>
+          <input id="dist" type="range" min="0" max="1000" value="293" step="1">
+        </div>
+        <div class="btns">
+          <button class="wall" id="bWall" aria-pressed="false">Add wall</button>
+          <button class="noise" id="bNoise" aria-pressed="false">Add noise</button>
+          <button id="bWalk" aria-pressed="false">Walk away</button>
+          <button id="bPause" aria-pressed="false">Pause</button>
+          <button id="bSound" aria-pressed="true">Alert sound: on</button>
+          <button id="bReset">Reset</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="row"><h2>Why not just watch signal strength?</h2><button class="primary" id="bTest">Run test (30 runs each)</button></div>
+        <div class="compare">
+          <div class="cmp"><span>Signal-strength alarm only</span><b id="cmpRssi" class="ok">OK</b></div>
+          <div class="cmp"><span>Our detector</span><b id="cmpOurs" class="ok">HEALTHY</b></div>
+        </div>
+        <p class="hint">Noise or a wall can break the link while the signal reading still looks fine. Our detector also checks replies, signal quality and delay.</p>
+        <div id="results" hidden>
+          <div class="tw"><table>
+            <thead><tr><th>Test</th><th>Our detector</th><th>Signal-strength only</th></tr></thead>
+            <tbody id="resBody"></tbody>
+          </table></div>
+          <p class="hint" id="resNote"></p>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="row"><h2>Events</h2><button id="bCsv">Download CSV</button></div>
+        <ul class="log" id="log"></ul>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card g"><div class="gh"><span>Signal strength (RSSI)</span><b id="vRssi">-</b></div><canvas class="gr" id="g0"></canvas></section>
+      <section class="card g"><div class="gh"><span>Signal quality (SNR)</span><b id="vSnr">-</b></div><canvas class="gr" id="g1"></canvas></section>
+      <section class="card g"><div class="gh"><span>Heartbeats delivered</span><b id="vPdr">-</b></div><canvas class="gr" id="g2"></canvas></section>
+      <section class="card g"><div class="gh"><span>Link state</span><b id="vState">-</b></div><canvas class="gr" id="g3"></canvas></section>
+    </div>
+  </div>
+  <footer>All values are simulated from a radio model (path loss, fading, noise). One heartbeat is sent every 5 simulated seconds, shown every 0.5 s.</footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+/* ---- Model (same numbers as the MATLAB link_monitor_live demo) ---- */
+const C={f:866e6,Ptx:14,BW:125e3,NF:6,snrMin:-7.5,n:3,K:4,shadowStd:2,shadowRho:.9,wallLoss:50,jamProb:.5,
+  Thb:5,airtime:.041,win:10,alpha:.3,pdrBad:.8,pdrGood:.9,marginBad:5,marginGood:8,rttBad:.3,missLost:3,hitBack:3,rssiOnlyThr:-116,
+  backupGain:20,backupJam:.1};
+C.noise=-174+10*Math.log10(C.BW)+C.NF;
+const N=60, DMIN=50, DMAX=6000, STEP_MS=500;
+const randn=()=>{let u=0,v=0;while(!u)u=Math.random();v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const pathloss=d=>20*Math.log10(4*Math.PI*C.f/3e8)+10*C.n*Math.log10(Math.max(d,1));
+const delivery=s=>1/(1+Math.exp(-(s-C.snrMin)/0.8));
+function fading(){const a=Math.sqrt(C.K/(C.K+1)),s=Math.sqrt(1/(2*(C.K+1)));const g=[];
+  for(let i=0;i<2;i++){const x=a+s*randn(),y=s*randn();g.push(10*Math.log10(x*x+y*y+1e-12))}return g}
+const newDet=()=>({state:1,hist:Array(C.win).fill(1),snrAvg:NaN,rttAvg:NaN,miss:0,hit:0,outage:0,pdr:1,margin:NaN});
+function detStep(m,ok,snr,rtt){
+  m.hist.shift();m.hist.push(ok?1:0);
+  if(ok){m.miss=0;m.hit++;
+    if(isNaN(m.snrAvg)){m.snrAvg=snr;m.rttAvg=rtt}else{m.snrAvg=(1-C.alpha)*m.snrAvg+C.alpha*snr;m.rttAvg=(1-C.alpha)*m.rttAvg+C.alpha*rtt}}
+  else{m.hit=0;m.miss++}
+  const pdr=m.hist.reduce((a,b)=>a+b,0)/m.hist.length, margin=m.snrAvg-C.snrMin;
+  const bad=pdr<C.pdrBad-1e-9||margin<C.marginBad||m.rttAvg>C.rttBad;
+  const good=pdr>=C.pdrGood-1e-9&&margin>C.marginGood&&m.rttAvg<=C.rttBad;
+  if(m.miss>=C.missLost)m.state=3;
+  else if(m.state===3){if(m.hit>=C.hitBack)m.state=2}
+  else if(m.state===1&&bad)m.state=2;
+  else if(m.state===2&&good)m.state=1;
+  m.outage=m.state===3?m.outage+C.Thb:0;
+  m.pdr=pdr;m.margin=margin;
+}
+/* One simulated link. Used by the live screen and by the test runs. */
+function makeSim(){
+  const s={m:newDet(),t:0,shadow:0,rssiAvg:NaN,backup:false,last:null};
+  s.step=env=>{
+    s.t+=C.Thb;
+    s.shadow=C.shadowRho*s.shadow+Math.sqrt(1-C.shadowRho*C.shadowRho)*C.shadowStd*randn();
+    const mean=C.Ptx-pathloss(env.d)-(env.wall?C.wallLoss:0)+s.shadow;
+    const f=fading(), snr=[mean+f[0]-C.noise,mean+f[1]-C.noise];
+    const jam=C.jamProb*(env.noise?1:0);
+    const ok=Math.random()<delivery(snr[0])&&Math.random()<delivery(snr[1])&&!(Math.random()<jam);
+    let rssi=null,snrM=NaN,rtt=NaN;
+    if(ok){
+      rssi=mean+f[1]+randn(); snrM=Math.min(snr[1]+0.5*randn(),10);
+      rtt=2*C.airtime+0.02+0.01*Math.random(); if(Math.random()<jam)rtt+=0.5*Math.random();
+      s.rssiAvg=isNaN(s.rssiAvg)?rssi:0.7*s.rssiAvg+0.3*rssi;
+    }
+    detStep(s.m,ok,snrM,rtt);
+    const was=s.backup;
+    if(s.m.state===3)s.backup=true; else if(s.m.state===1)s.backup=false;
+    const fb=fading(), bm=mean+C.backupGain-C.noise;
+    const bOk=Math.random()<delivery(bm+fb[0])&&Math.random()<delivery(bm+fb[1])&&!(env.noise&&Math.random()<C.backupJam);
+    s.last={ok,rssi,snrM,bOk,delivered:s.backup?bOk:ok,switched:was!==s.backup};
+    return s.last;
+  };
+  return s;
+}
+
+/* ---- Test runs (no screen needed) ---- */
+function runScn(env0,env1,pre,post){
+  const s=makeSim();let ours=null,sig=null,fO=false,fS=false,n=0,ok=0,del=0;
+  for(let k=1;k<=pre+post;k++){
+    const r=s.step(k<=pre?env0:env1);
+    const oa=s.m.state>=2, sa=!isNaN(s.rssiAvg)&&s.rssiAvg<C.rssiOnlyThr;
+    if(k<=pre){if(oa)fO=true;if(sa)fS=true}
+    else{if(oa&&ours==null)ours=(k-pre)*C.Thb;if(sa&&sig==null)sig=(k-pre)*C.Thb;n++;ok+=r.ok?1:0;del+=r.delivered?1:0}
+  }
+  return {ours,sig,fO,fS,n,ok,del};
+}
+function summ(a,key,R){const v=a.map(x=>x[key]).filter(x=>x!=null).sort((x,y)=>x-y);
+  return v.length?`${v.length}/${R} · ${v[Math.floor(v.length/2)]} s`:`missed all ${R}`}
+function bench(R){
+  const base={d:500,wall:false,noise:false};
+  const tests=[
+    ["Walks out of range (500 m to 4 km)",{d:4000,wall:false,noise:false}],
+    ["Noise starts at 500 m",{d:500,wall:false,noise:true}],
+    ["Wall appears at 500 m",{d:500,wall:true,noise:false}]
+  ];
+  const rows=[];let far=[];
+  tests.forEach(([name,env],i)=>{
+    const a=[];for(let r=0;r<R;r++)a.push(runScn(base,env,20,30));
+    if(i===0)far=a;
+    rows.push([name+" (detected · median time)",summ(a,"ours",R),summ(a,"sig",R)]);
+  });
+  const fa=[];for(let r=0;r<R;r++)fa.push(runScn(base,base,60,0));
+  const cnt=k=>fa.filter(x=>x[k]).length;
+  rows.push(["Nothing wrong for 5 min (false alarms)",`${cnt("fO")}/${R} runs`,`${cnt("fS")}/${R} runs`]);
+  const sum=k=>far.reduce((a,x)=>a+x[k],0), tot=sum("n");
+  rows.push(["Messages delivered after the 4 km failure","with backup: "+Math.round(100*sum("del")/tot)+" %","no backup: "+Math.round(100*sum("ok")/tot)+" %"]);
+  return rows;
+}
+
+/* ---- Live state ---- */
+const $=id=>document.getElementById(id);
+const S={u:Math.sqrt((500-DMIN)/(DMAX-DMIN)),wall:false,noise:false,paused:false,walk:false,sound:true};
+let sim,prev,hist,packets=[],lastOk=true,events=[],allEvents=[];
+const NAMES=["","HEALTHY","DEGRADED","LINK LOST"];
+const COL={1:"#3dff8f",2:"#ffb020",3:"#ff4d5e"};
+const dist=()=>DMIN+(DMAX-DMIN)*S.u*S.u;
+function reset(){
+  sim=makeSim();prev=1;lastOk=true;packets=[];events=[];allEvents=[];
+  hist={rssi:Array(N).fill(null),snr:Array(N).fill(null),pdr:Array(N).fill(null),st:Array(N).fill(null)};
+  S.wall=false;S.noise=false;S.walk=false;S.u=Math.sqrt((500-DMIN)/(DMAX-DMIN));
+  $("log").innerHTML="";sync();render();drawAll();
+}
+const fmtT=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+function log(s,msg){const e={t:fmtT(sim.t),s,msg};events.unshift(e);events=events.slice(0,6);allEvents.push(e);
+  $("log").innerHTML=events.map(e=>`<li><time>${e.t}</time><span class="e${e.s}">${e.msg}</span></li>`).join("")}
+
+function step(){
+  const r=sim.step({d:dist(),wall:S.wall,noise:S.noise}), m=sim.m;
+  lastOk=r.ok; packets.push({t0:performance.now(),ok:r.ok,cut:0.3+Math.random()*0.4});
+  const push=(a,v)=>{a.shift();a.push(v)};
+  push(hist.rssi,r.rssi);push(hist.snr,r.ok?r.snrM:null);push(hist.pdr,100*m.pdr);push(hist.st,m.state);
+  if(m.state!==prev){
+    if(m.state===3){log(3,"Link lost. Alert raised.");beep()}
+    else if(m.state===2)log(2,prev===3?"Link is coming back, still weak.":"Link is degrading.");
+    else log(1,"Link is healthy again.");
+    prev=m.state;
+  }
+  if(r.switched)log(sim.backup?0:1,sim.backup?"Switched to backup link.":"Back on primary link.");
+  render();drawAll();
+}
+function why(){const m=sim.m;
+  if(m.state===3)return m.miss>=C.missLost?`${m.miss} heartbeats in a row got no reply.`:`Reconnecting: ${m.hit} of ${C.hitBack} good replies.`;
+  if(m.state===2){const r=[];
+    if(m.pdr<C.pdrBad-1e-9)r.push(`only ${Math.round(m.pdr*100)}% of heartbeats got through`);
+    if(m.margin<C.marginBad)r.push("signal quality is low");
+    if(m.rttAvg>C.rttBad)r.push("replies are slow");
+    return r.length?"Warning: "+r.join(", ")+".":"Recovering. Waiting for a stable link.";}
+  return "All heartbeats are arriving.";
+}
+function render(){
+  const m=sim.m,s=m.state;$("status").dataset.s=s;
+  $("stateTxt").textContent=NAMES[s];$("why").textContent=why();
+  $("sDist").textContent=Math.round(dist())+" m";
+  $("sRssi").textContent=isNaN(sim.rssiAvg)?"-":Math.round(sim.rssiAvg)+" dBm";
+  $("sOut").textContent=m.outage+" s";
+  const tr=$("sTraffic");tr.textContent=sim.backup?"BACKUP":"PRIMARY";tr.style.color=sim.backup?"var(--cyan)":"";
+  const lastv=a=>{for(let i=a.length-1;i>=0;i--)if(a[i]!=null)return a[i];return null};
+  const r=lastv(hist.rssi),q=lastv(hist.snr);
+  $("vRssi").textContent=r==null?"no reply":r.toFixed(0)+" dBm";
+  $("vSnr").textContent=q==null?"no reply":q.toFixed(1)+" dB";
+  $("vPdr").textContent=Math.round(m.pdr*100)+" %";
+  $("vState").textContent=NAMES[s];$("vState").style.color=COL[s];
+  const alarm=!(isNaN(sim.rssiAvg)||sim.rssiAvg>=C.rssiOnlyThr);
+  const a=$("cmpRssi");a.textContent=alarm?"ALARM":"OK";a.className=alarm?"alarm":"ok";
+  const o=$("cmpOurs");o.textContent=NAMES[s];o.className=s===1?"ok":s===2?"warn":"alarm";
+  $("distOut").textContent=Math.round(dist())+" m";
+}
+function sync(){
+  $("dist").value=Math.round(S.u*1000);
+  $("bWall").setAttribute("aria-pressed",S.wall);$("bNoise").setAttribute("aria-pressed",S.noise);
+  $("bWalk").setAttribute("aria-pressed",S.walk);$("bPause").setAttribute("aria-pressed",S.paused);
+  $("bPause").textContent=S.paused?"Resume":"Pause";
+  $("bSound").setAttribute("aria-pressed",S.sound);$("bSound").textContent="Alert sound: "+(S.sound?"on":"off");
+  $("distOut").textContent=Math.round(dist())+" m";
+}
+
+/* ---- Sound ---- */
+let ac;function beep(){if(!S.sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+  const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.12;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.35)}catch(e){}}
+
+/* ---- Graphs ---- */
+function drawGraph(id,o){
+  const cv=$(id),dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
+  if(!w)return;
+  if(cv.width!==Math.round(w*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
+  const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  const L=40,R=6,T=6,B=8,[lo,hi]=o.lim,X=i=>L+(w-L-R)*i/(N-1),Y=v=>T+(h-T-B)*(1-(v-lo)/(hi-lo));
+  g.font="11px JetBrains Mono, Consolas, monospace";g.textAlign="right";g.textBaseline="middle";
+  o.ticks.forEach(([v,lab])=>{g.strokeStyle="#1b2639";g.lineWidth=1;g.beginPath();g.moveTo(L,Y(v));g.lineTo(w-R,Y(v));g.stroke();g.fillStyle="#7d8ca6";g.fillText(lab,L-6,Y(v))});
+  if(o.thr!=null){g.setLineDash([5,4]);g.strokeStyle="#ff4d5e99";g.beginPath();g.moveTo(L,Y(o.thr));g.lineTo(w-R,Y(o.thr));g.stroke();g.setLineDash([])}
+  const a=o.data;
+  if(o.state){
+    for(let i=1;i<N;i++){if(a[i]==null)continue;const p=a[i-1]??a[i];g.strokeStyle=COL[a[i]];g.lineWidth=2.5;g.beginPath();g.moveTo(X(i-1),Y(p));g.lineTo(X(i),Y(a[i]));g.stroke()}
+  }else{
+    g.strokeStyle=o.color;g.lineWidth=2;g.shadowColor=o.color;g.shadowBlur=6;g.beginPath();let pen=false;
+    for(let i=0;i<N;i++){if(a[i]==null){pen=false;continue}const y=Y(Math.min(hi,Math.max(lo,a[i])));if(!pen){g.moveTo(X(i),y);pen=true}else g.lineTo(X(i),y)}
+    g.stroke();g.shadowBlur=0;
+    for(let i=0;i<N;i++)if(a[i]!=null){g.fillStyle=o.color;g.beginPath();g.arc(X(i),Y(Math.min(hi,Math.max(lo,a[i]))),i===N-1?3.5:1.6,0,7);g.fill()}
+    for(let i=0;i<N;i++)if(a[i]==null&&hist.st[i]!=null){g.fillStyle="#ff4d5e";g.fillRect(X(i)-1.5,h-B-4,3,4)}
+  }
+}
+function drawAll(){
+  drawGraph("g0",{data:hist.rssi,lim:[-135,-40],ticks:[[-120,"-120"],[-90,"-90"],[-60,"-60"]],color:"#22d3ee",thr:C.rssiOnlyThr});
+  drawGraph("g1",{data:hist.snr,lim:[-15,12],ticks:[[-10,"-10"],[0,"0"],[10,"10"]],color:"#7dd3fc",thr:C.snrMin+C.marginBad});
+  drawGraph("g2",{data:hist.pdr,lim:[0,105],ticks:[[0,"0"],[50,"50"],[100,"100"]],color:"#3dff8f",thr:100*C.pdrBad});
+  drawGraph("g3",{data:hist.st,lim:[3.4,0.6],ticks:[[1,"Good"],[2,"Weak"],[3,"Lost"]],state:true});
+}
+
+/* ---- Scene ---- */
+const sc=$("scene");let SW=0,SH=0;
+function fit(){const dpr=window.devicePixelRatio||1;SW=sc.clientWidth;SH=sc.clientHeight;sc.width=Math.round(SW*dpr);sc.height=Math.round(SH*dpr);sc.getContext("2d").setTransform(dpr,0,0,dpr,0,0)}
+const PADL=46,PADR=46,MINGAP=60;
+const xA=()=>PADL;
+const xB=()=>PADL+MINGAP+(SW-PADL-PADR-MINGAP)*S.u;
+function person(g,x,gy,col,label){
+  g.strokeStyle=col;g.lineWidth=3;g.lineCap="round";g.shadowColor=col;g.shadowBlur=10;
+  g.beginPath();g.arc(x,gy-86,12,0,7);g.stroke();
+  g.beginPath();g.moveTo(x,gy-74);g.lineTo(x,gy-36);g.moveTo(x-20,gy-60);g.lineTo(x,gy-68);g.lineTo(x+20,gy-60);
+  g.moveTo(x,gy-36);g.lineTo(x-14,gy);g.moveTo(x,gy-36);g.lineTo(x+14,gy);g.stroke();g.shadowBlur=0;
+  g.fillStyle="#b6c3d9";g.font="600 12px Inter, system-ui, sans-serif";g.textAlign="center";g.fillText(label,x,gy+18);
+}
+function drawScene(now){
+  const g=sc.getContext("2d");if(!SW||!sim)return;g.clearRect(0,0,SW,SH);
+  const gy=SH-68,ax=xA(),bx=xB(),hy=gy-62,st=sim.m.state,col=COL[st];
+  g.strokeStyle="#22304a";g.lineWidth=1;g.beginPath();g.moveTo(10,gy);g.lineTo(SW-10,gy);g.stroke();
+  g.font="10px JetBrains Mono, Consolas, monospace";g.fillStyle="#5d6e8c";g.textAlign="center";
+  [100,500,1000,2000,4000,6000].forEach(d=>{const u=Math.sqrt((d-DMIN)/(DMAX-DMIN)),x=PADL+MINGAP+(SW-PADL-PADR-MINGAP)*u;
+    g.strokeStyle="#22304a";g.beginPath();g.moveTo(x,gy);g.lineTo(x,gy+5);g.stroke();g.fillText(d>=1000?d/1000+" km":d+" m",x,gy+46)});
+  if(S.wall){const wx=(ax+bx)/2;g.fillStyle="#3a2a0a";g.strokeStyle="#ffb020";g.lineWidth=2;
+    g.fillRect(wx-9,gy-120,18,120);g.strokeRect(wx-9,gy-120,18,120);
+    g.strokeStyle="#ffb02066";g.lineWidth=1;for(let y=gy-100;y<gy;y+=20){g.beginPath();g.moveTo(wx-9,y);g.lineTo(wx+9,y);g.stroke()}
+    g.fillStyle="#ffb020";g.font="600 11px Inter, sans-serif";g.fillText("WALL",wx,gy-128)}
+  if(S.noise){g.strokeStyle="#ff4d5e88";g.lineWidth=1.5;const cx=(ax+bx)/2;
+    for(let k=0;k<3;k++){g.beginPath();for(let x=ax+20;x<bx-20;x+=4){const y=hy-34-k*12+Math.sin(x*.08+now/120+k)*(5+k*2)*(Math.random()*.4+.8);x===ax+20?g.moveTo(x,y):g.lineTo(x,y)}g.stroke()}
+    g.fillStyle="#ff4d5e";g.font="700 12px Space Grotesk, sans-serif";g.fillText("NOISE",cx,hy+30)}
+  // backup arc
+  if(sim.backup){const y0=gy-102,cy=gy-232,x0=ax,x1=bx,cx=(ax+bx)/2;
+    g.strokeStyle="#22d3ee";g.lineWidth=2.5;g.shadowColor="#22d3ee";g.shadowBlur=10;g.setLineDash([8,6]);g.lineDashOffset=-now/40;
+    g.beginPath();g.moveTo(x0,y0);g.quadraticCurveTo(cx,cy,x1,y0);g.stroke();g.setLineDash([]);g.shadowBlur=0;
+    const q=(now%1400)/1400,qx=(1-q)*(1-q)*x0+2*(1-q)*q*cx+q*q*x1,qy=(1-q)*(1-q)*y0+2*(1-q)*q*cy+q*q*y0;
+    g.fillStyle="#d3f8ff";g.beginPath();g.arc(qx,qy,4.5,0,7);g.fill();
+    g.fillStyle="#22d3ee";g.font="700 11px Space Grotesk, sans-serif";g.textAlign="center";g.fillText("BACKUP LINK",cx,(y0+2*cy+y0)/4-8)}
+  g.lineWidth=3;g.strokeStyle=col;g.shadowColor=col;g.shadowBlur=12;
+  g.setLineDash(lastOk?[]:[3,8]);g.beginPath();g.moveTo(ax+22,hy);g.lineTo(bx-22,hy);g.stroke();g.setLineDash([]);g.shadowBlur=0;
+  packets=packets.filter(p=>now-p.t0<STEP_MS*0.95);
+  packets.forEach(p=>{const q=(now-p.t0)/(STEP_MS*0.9),x0=ax+22,x1=bx-22;let x,a=1;
+    if(p.ok){x=q<.5?x0+(x1-x0)*q*2:x1-(x1-x0)*(q-.5)*2}
+    else{const f=Math.min(q*1.6,p.cut);x=x0+(x1-x0)*f;if(q*1.6>p.cut){a=Math.max(0,1-(q*1.6-p.cut)*4)}}
+    g.globalAlpha=a;g.fillStyle=p.ok?"#e6fbff":"#ff4d5e";g.beginPath();g.arc(x,hy,4.5,0,7);g.fill();
+    if(!p.ok&&q*1.6>p.cut){g.strokeStyle="#ff4d5e";g.lineWidth=2;g.beginPath();g.moveTo(x-6,hy-6);g.lineTo(x+6,hy+6);g.moveTo(x+6,hy-6);g.lineTo(x-6,hy+6);g.stroke()}
+    g.globalAlpha=1});
+  person(g,ax,gy,"#5aa2ff","Friend A");person(g,bx,gy,"#c28bff","Friend B");
+  g.strokeStyle="#c28bff55";g.lineWidth=1.5;g.setLineDash([3,4]);g.beginPath();g.arc(bx,gy-48,52,0,7);g.stroke();g.setLineDash([]);
+}
+function loop(now){drawScene(now);requestAnimationFrame(loop)}
+
+/* ---- Input ---- */
+let drag=false;
+function setFromX(x){const u=(x-PADL-MINGAP)/(SW-PADL-PADR-MINGAP);S.u=Math.min(1,Math.max(0,u));S.walk=false;sync();render()}
+sc.addEventListener("pointerdown",e=>{drag=true;sc.setPointerCapture(e.pointerId);setFromX(e.offsetX)});
+sc.addEventListener("pointermove",e=>{if(drag)setFromX(e.offsetX)});
+sc.addEventListener("pointerup",()=>drag=false);
+$("dist").addEventListener("input",e=>{S.u=e.target.value/1000;S.walk=false;sync();render()});
+$("bWall").onclick=()=>{S.wall=!S.wall;sync()};
+$("bNoise").onclick=()=>{S.noise=!S.noise;sync()};
+$("bWalk").onclick=()=>{S.walk=!S.walk;if(S.walk&&S.u>=.99)S.u=0;sync()};
+$("bPause").onclick=()=>{S.paused=!S.paused;sync()};
+$("bSound").onclick=()=>{S.sound=!S.sound;sync();if(S.sound)beep()};
+$("bReset").onclick=reset;
+$("bTest").onclick=()=>{
+  const b=$("bTest");b.textContent="Running...";
+  setTimeout(()=>{
+    const R=30,rows=bench(R);
+    $("resBody").innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td></tr>`).join("");
+    $("resNote").textContent=`Simulated with the same radio model, ${R} runs per test. "Signal-strength only" raises an alarm when the last measured signal is below ${C.rssiOnlyThr} dBm. Backup link is modelled as a slower, more robust radio with +${C.backupGain} dB margin.`;
+    $("results").hidden=false;b.textContent="Run test again";
+  },30);
+};
+$("bCsv").onclick=()=>{
+  const csv="sim_time,level,event\n"+allEvents.map(e=>`${e.t},${["backup","healthy","degraded","lost"][e.s]},"${e.msg}"`).join("\n");
+  try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="link-events.csv";document.body.appendChild(a);a.click();a.remove()}catch(e){}
+};
+window.addEventListener("resize",()=>{fit();drawAll()});
+if(window.ResizeObserver)new ResizeObserver(()=>{fit();drawAll()}).observe(sc);
+
+reset();fit();drawAll();
+(function tick(){
+  if(!S.paused){
+    if(S.walk){S.u=Math.min(1,S.u+0.02);if(S.u>=1)S.walk=false;sync()}
+    step();
+  }
+  setTimeout(tick,STEP_MS);
+})();
+requestAnimationFrame(loop);
+window.LW={bench};
+})();
+</script>
